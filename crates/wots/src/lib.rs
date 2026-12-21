@@ -266,21 +266,15 @@ fn wots_step<H: Chain>(mut b: Builder, pk_digit: &H) -> Builder {
         .push_opcode(OP_MIN)
         .push_opcode(OP_DUP)
         .push_opcode(OP_TOALTSTACK)
-        .push_int(i64::from(MAX_DIGIT.div_ceil(2)))
-        .push_opcode(OP_2DUP)
-        .push_opcode(OP_LESSTHAN)
-        .push_opcode(OP_IF)
-        .push_opcode(OP_DROP)
+        // no branch (a tapscript under RDTS may not execute OP_IF): keep
+        // every value of the chain, H^0 … H^15 of the reveal, and PICK the
+        // one the digit names, H^(15 - d)
         .push_opcode(OP_TOALTSTACK);
-    for _ in 0..MAX_DIGIT.div_ceil(2) {
-        b = b.push_opcode(H::OP);
-    }
-    b = b.push_opcode(OP_ELSE).push_opcode(OP_SUB).push_opcode(OP_TOALTSTACK).push_opcode(OP_ENDIF);
-    for _ in 0..MAX_DIGIT / 2 {
+    for _ in 0..MAX_DIGIT {
         b = b.push_opcode(OP_DUP).push_opcode(H::OP);
     }
     b = b.push_opcode(OP_FROMALTSTACK).push_opcode(OP_PICK).push_bytes(pk_digit.as_ref()).push_opcode(OP_EQUALVERIFY);
-    for _ in 0..(MAX_DIGIT + 1) / 4 {
+    for _ in 0..(MAX_DIGIT + 1) / 2 {
         b = b.push_opcode(OP_2DROP);
     }
     b

@@ -146,7 +146,10 @@ impl Regtest {
         };
         let rpc_port = free_port();
         let p2p_port = free_port();
+        // extra node arguments, e.g. to schedule a fork on regtest
+        let extra: Vec<String> = std::env::var("LICHEN_BITCOIND_ARGS").map(|v| v.split_whitespace().map(String::from).collect()).unwrap_or_default();
         let child = Command::new(&bin)
+            .args(&extra)
             .args([
                 "-regtest",
                 "-server=1",
@@ -374,13 +377,17 @@ impl Regtest {
     /// Txids in the block at `height`.
     pub fn block_txids(&self, height: u32) -> Result<Vec<Txid>> {
         let bh = self.rpc.get_block_hash(u64::from(height))?;
-        Ok(self.rpc.get_block(&bh)?.txdata.iter().map(|t| t.compute_txid()).collect())
+        // by JSON, not by the block's bytes: the header's layout is the chain's
+        let v: serde_json::Value = self.rpc.call("getblock", &[serde_json::Value::String(bh.to_string()), 1.into()])?;
+        let txs = v.get("tx").and_then(|t| t.as_array()).ok_or_else(|| anyhow!("getblock: no tx"))?;
+        txs.iter().map(|t| Ok(t.as_str().ok_or_else(|| anyhow!("getblock: txid"))?.parse()?)).collect()
     }
 
     /// Full transactions in the block at `height`.
     pub fn block_txs(&self, height: u32) -> Result<Vec<Transaction>> {
         let bh = self.rpc.get_block_hash(u64::from(height))?;
-        Ok(self.rpc.get_block(&bh)?.txdata)
+        let _ = bh;
+        self.block_txids(height)?.iter().map(|t| Ok(self.rpc.get_raw_transaction(t, None)?)).collect()
     }
 
     pub fn mempool(&self) -> Result<Vec<Txid>> {
